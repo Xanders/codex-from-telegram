@@ -3,6 +3,7 @@ import { Bot, Context } from "grammy";
 import { AppConfig } from "./config.js";
 import { CodexRunResult, runCodex } from "./codex.js";
 import { logError, logInfo, logWarn, preview } from "./logger.js";
+import { markdownToTelegramHtml, splitMarkdownMessage } from "./markdown.js";
 import { deleteUploadedFile, saveSupportedMessageFile, UploadedFile } from "./uploads.js";
 
 export function createBot(config: AppConfig): Bot {
@@ -186,7 +187,7 @@ async function replyWithResult(ctx: Context, result: CodexRunResult, maxLength: 
   const stderr = result.stderr.trim();
 
   if (!result.timedOut && result.exitCode === 0) {
-    await sendLongMessage(ctx, stdout || "Codex завершился без вывода.", maxLength);
+    await sendMarkdownMessage(ctx, stdout || "Codex завершился без вывода.", maxLength);
     return;
   }
 
@@ -199,6 +200,24 @@ async function replyWithResult(ctx: Context, result: CodexRunResult, maxLength: 
     .join("\n\n");
 
   await sendLongMessage(ctx, [status, output || "Вывод пустой."].join("\n\n"), maxLength);
+}
+
+async function sendMarkdownMessage(ctx: Context, text: string, maxLength: number): Promise<void> {
+  for (const chunk of splitMarkdownMessage(text, maxLength)) {
+    const html = markdownToTelegramHtml(chunk);
+    try {
+      await ctx.reply(html, {
+        parse_mode: "HTML",
+        link_preview_options: { is_disabled: true },
+      });
+    } catch (error) {
+      logWarn("telegram.reply.markdown_html.failed", {
+        error: formatError(error),
+        chunkLength: chunk.length,
+      });
+      await ctx.reply(chunk);
+    }
+  }
 }
 
 async function sendLongMessage(ctx: Context, text: string, maxLength: number): Promise<void> {
