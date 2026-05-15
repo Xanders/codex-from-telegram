@@ -11,6 +11,7 @@ export type AppConfig = {
 };
 
 const DEFAULT_CODEX_TIMEOUT_MS = 30 * 60 * 1000;
+const DEFAULT_CODEX_ARGS = "exec --skip-git-repo-check --sandbox danger-full-access";
 const TELEGRAM_LIMIT = 4096;
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -22,7 +23,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     allowedUsers,
     basePrompt: env.CODEX_BASE_PROMPT?.trim() ?? "",
     codexCommand: env.CODEX_COMMAND?.trim() || "codex",
-    codexArgs: parseWords(env.CODEX_ARGS ?? "exec --skip-git-repo-check"),
+    codexArgs: parseWords(env.CODEX_ARGS ?? DEFAULT_CODEX_ARGS),
     codexWorkdir: env.CODEX_WORKDIR?.trim() || undefined,
     codexTimeoutMs: parsePositiveInt(env.CODEX_TIMEOUT_MS, DEFAULT_CODEX_TIMEOUT_MS),
     maxTelegramMessageLength: Math.min(

@@ -182,11 +182,19 @@ function logUnauthorized(ctx: Context, requestId: string): void {
 }
 
 async function replyWithResult(ctx: Context, result: CodexRunResult, maxLength: number): Promise<void> {
+  const stdout = result.stdout.trim();
+  const stderr = result.stderr.trim();
+
+  if (!result.timedOut && result.exitCode === 0) {
+    await sendLongMessage(ctx, stdout || "Codex завершился без вывода.", maxLength);
+    return;
+  }
+
   const status = result.timedOut
     ? "Codex остановлен по таймауту."
     : `Codex завершился с кодом ${result.exitCode ?? "unknown"}${result.signal ? `, signal ${result.signal}` : ""}.`;
 
-  const output = [result.stdout.trim(), result.stderr.trim() ? `stderr:\n${result.stderr.trim()}` : ""]
+  const output = [stdout, stderr ? `stderr:\n${stderr}` : ""]
     .filter(Boolean)
     .join("\n\n");
 

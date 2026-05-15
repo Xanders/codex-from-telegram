@@ -8,7 +8,7 @@ help:
 
 # Build images and start the Telegram bot
 up:
-	docker compose run --build --service-ports bot
+	docker compose up --build
 
 # Stop and remove bot containers
 down:
@@ -20,7 +20,7 @@ logs:
 
 # Run Codex auth inside the bot container
 auth:
-	docker compose exec bot codex
+	docker compose exec bot codex login --device-auth
 
 ##
 ## Development
