@@ -8,3 +8,4 @@ services:
         После каждого изменения проверь работу и сделай git commit в ветке main.
       CODEX_ARGS: "exec"
       CODEX_WORKDIR: "/workspace"
+      UPLOADS_DIR: "/uploads"

@@ -7,6 +7,7 @@ export type AppConfig = {
   codexWorkdir: string | undefined;
   codexTimeoutMs: number;
   maxTelegramMessageLength: number;
+  uploadsDir: string;
 };
 
 const DEFAULT_CODEX_TIMEOUT_MS = 30 * 60 * 1000;
@@ -28,6 +29,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       parsePositiveInt(env.MAX_TELEGRAM_MESSAGE_LENGTH, TELEGRAM_LIMIT),
       TELEGRAM_LIMIT,
     ),
+    uploadsDir: env.UPLOADS_DIR?.trim() || "/uploads",
   };
 }
 

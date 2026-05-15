@@ -1,5 +1,6 @@
 node_modules/
 dist/
+uploads/
 .env
 docker-compose.override.yml
 npm-debug.log*

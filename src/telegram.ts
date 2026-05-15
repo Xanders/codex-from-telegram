@@ -1,6 +1,7 @@
 import { Bot, Context } from "grammy";
 import { AppConfig } from "./config.js";
 import { CodexRunResult, runCodex } from "./codex.js";
+import { deleteUploadedFile, saveSupportedMessageFile, UploadedFile } from "./uploads.js";
 
 export function createBot(config: AppConfig): Bot {
   const bot = new Bot(config.botToken);
@@ -44,11 +45,62 @@ export function createBot(config: AppConfig): Bot {
     }
   });
 
+  bot.on(["message:photo", "message:video", "message:document"], async (ctx) => {
+    if (!isAuthorized(ctx, config)) {
+      logUnauthorized(ctx);
+      return;
+    }
+
+    let uploadedFile: UploadedFile | undefined;
+
+    try {
+      uploadedFile = await saveSupportedMessageFile(ctx, config.uploadsDir);
+      if (!uploadedFile) {
+        await ctx.reply("Поддерживаются изображения, видео и файлы txt, pdf, docx.");
+        return;
+      }
+
+      await ctx.reply("Файл загружен. Запускаю Codex...");
+
+      const result = await runCodex({
+        command: config.codexCommand,
+        args: config.codexArgs,
+        cwd: config.codexWorkdir,
+        basePrompt: config.basePrompt,
+        userInput: buildFilePrompt(ctx, uploadedFile),
+        timeoutMs: config.codexTimeoutMs,
+      });
+
+      await replyWithResult(ctx, result, config.maxTelegramMessageLength);
+    } catch (error) {
+      console.error("Failed to process Telegram file", error);
+      await ctx.reply(`Не удалось обработать файл: ${formatError(error)}`);
+    } finally {
+      try {
+        await deleteUploadedFile(uploadedFile);
+      } catch (error) {
+        console.error("Failed to delete uploaded file", error);
+      }
+    }
+  });
+
   bot.catch((error) => {
     console.error("Telegram bot error", error);
   });
 
   return bot;
+}
+
+function buildFilePrompt(ctx: Context, uploadedFile: UploadedFile): string {
+  const caption = ctx.message && "caption" in ctx.message ? ctx.message.caption?.trim() : undefined;
+  const details = [
+    `Пользователь загрузил файл: ${uploadedFile.path}`,
+    `Оригинальное имя: ${uploadedFile.originalName}`,
+    `Тип: ${uploadedFile.kind}${uploadedFile.mimeType ? ` (${uploadedFile.mimeType})` : ""}`,
+    caption ? `Комментарий пользователя:\n${caption}` : "",
+  ].filter(Boolean);
+
+  return details.join("\n");
 }
 
 function isAuthorized(ctx: Context, config: AppConfig): boolean {
