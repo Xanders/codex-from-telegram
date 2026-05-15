@@ -1,0 +1,10 @@
+services:
+  bot:
+    environment:
+      TELEGRAM_BOT_TOKEN: "123456789:telegram-bot-token"
+      TELEGRAM_ALLOWED_USERS: "123456789,telegram_username"
+      CODEX_BASE_PROMPT: |
+        Ты работаешь в репозитории /workspace.
+        После каждого изменения проверь работу и сделай git commit в ветке main.
+      CODEX_ARGS: "exec"
+      CODEX_WORKDIR: "/workspace"
