@@ -22,7 +22,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     allowedUsers,
     basePrompt: env.CODEX_BASE_PROMPT?.trim() ?? "",
     codexCommand: env.CODEX_COMMAND?.trim() || "codex",
-    codexArgs: parseWords(env.CODEX_ARGS ?? "exec"),
+    codexArgs: parseWords(env.CODEX_ARGS ?? "exec --skip-git-repo-check"),
     codexWorkdir: env.CODEX_WORKDIR?.trim() || undefined,
     codexTimeoutMs: parsePositiveInt(env.CODEX_TIMEOUT_MS, DEFAULT_CODEX_TIMEOUT_MS),
     maxTelegramMessageLength: Math.min(

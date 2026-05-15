@@ -7,7 +7,7 @@ services:
       TELEGRAM_ALLOWED_USERS: ${TELEGRAM_ALLOWED_USERS:-}
       CODEX_BASE_PROMPT: ${CODEX_BASE_PROMPT:-}
       CODEX_COMMAND: ${CODEX_COMMAND:-codex}
-      CODEX_ARGS: ${CODEX_ARGS:-exec}
+      CODEX_ARGS: ${CODEX_ARGS:-exec --skip-git-repo-check}
       CODEX_WORKDIR: ${CODEX_WORKDIR:-/workspace}
       CODEX_TIMEOUT_MS: ${CODEX_TIMEOUT_MS:-1800000}
     ports:

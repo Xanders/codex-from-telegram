@@ -8,7 +8,7 @@ help:
 
 # Build images and start the Telegram bot
 up:
-	docker compose up --build
+	docker compose run --build --service-ports bot
 
 # Stop and remove bot containers
 down:

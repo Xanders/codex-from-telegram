@@ -37,12 +37,14 @@ export function runCodex(options: CodexRunOptions): Promise<CodexRunResult> {
     userInputLength: options.userInput.length,
     userInputPreview: preview(options.userInput),
     timeoutMs: options.timeoutMs,
+    stdin: "ignore",
   });
 
   return new Promise((resolve, reject) => {
     const child = spawn(options.command, [...options.args, prompt], {
       cwd: options.cwd,
       env: process.env,
+      stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     });
 
