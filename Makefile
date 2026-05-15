@@ -18,6 +18,10 @@ down:
 logs:
 	docker compose logs -f bot
 
+# Run Codex auth inside the bot container
+auth:
+	docker compose exec bot codex
+
 ##
 ## Development
 ##
@@ -34,6 +38,6 @@ typecheck:
 build:
 	npm run build
 
-.PHONY: help up down logs install typecheck build
+.PHONY: help up down logs auth install typecheck build
 
 .DEFAULT_GOAL := help

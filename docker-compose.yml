@@ -3,12 +3,12 @@ services:
     build: .
     restart: unless-stopped
     environment:
-      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN}
-      TELEGRAM_ALLOWED_USERS: ${TELEGRAM_ALLOWED_USERS:?set TELEGRAM_ALLOWED_USERS}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_ALLOWED_USERS: ${TELEGRAM_ALLOWED_USERS:-}
       CODEX_BASE_PROMPT: ${CODEX_BASE_PROMPT:-}
       CODEX_COMMAND: ${CODEX_COMMAND:-codex}
       CODEX_ARGS: ${CODEX_ARGS:-exec}
       CODEX_WORKDIR: ${CODEX_WORKDIR:-/workspace}
       CODEX_TIMEOUT_MS: ${CODEX_TIMEOUT_MS:-1800000}
-    volumes:
-      - .:/workspace
+    ports:
+      - "1455:1455"
