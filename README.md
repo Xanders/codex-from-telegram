@@ -18,7 +18,7 @@
 3. Запустите бота:
 
 ```bash
-docker compose up --build
+make up
 ```
 
 `TELEGRAM_ALLOWED_USERS` принимает Telegram id или username через запятую. Username можно писать с `@` или без него.
@@ -30,3 +30,5 @@ codex exec "<CODEX_BASE_PROMPT + сообщение пользователя>"
 ```
 
 Рабочая директория дочернего процесса задается переменной `CODEX_WORKDIR`, в Docker по умолчанию это `/workspace`.
+
+Команда `make` или `make help` показывает доступные команды через `xanders/make-help`.
