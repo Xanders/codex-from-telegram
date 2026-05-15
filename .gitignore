@@ -1,6 +1,8 @@
 node_modules/
 dist/
 uploads/
+agents/*
+!agents/README.md
 .env
 docker-compose.override.yml
 npm-debug.log*
