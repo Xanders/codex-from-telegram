@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { logError, logInfo, logWarn, preview } from "./logger.js";
 
 export type CodexRunOptions = {
   command: string;
@@ -7,6 +8,7 @@ export type CodexRunOptions = {
   basePrompt: string;
   userInput: string;
   timeoutMs: number;
+  requestId?: string;
 };
 
 export type CodexRunResult = {
@@ -24,6 +26,18 @@ export function buildPrompt(basePrompt: string, userInput: string): string {
 
 export function runCodex(options: CodexRunOptions): Promise<CodexRunResult> {
   const prompt = buildPrompt(options.basePrompt, options.userInput);
+  const startedAt = Date.now();
+
+  logInfo("codex.spawn.start", {
+    requestId: options.requestId,
+    command: options.command,
+    args: options.args,
+    cwd: options.cwd ?? process.cwd(),
+    promptLength: prompt.length,
+    userInputLength: options.userInput.length,
+    userInputPreview: preview(options.userInput),
+    timeoutMs: options.timeoutMs,
+  });
 
   return new Promise((resolve, reject) => {
     const child = spawn(options.command, [...options.args, prompt], {
@@ -37,20 +51,58 @@ export function runCodex(options: CodexRunOptions): Promise<CodexRunResult> {
     let settled = false;
     let timedOut = false;
 
+    logInfo("codex.spawned", {
+      requestId: options.requestId,
+      pid: child.pid,
+    });
+
     const timeout = setTimeout(() => {
       timedOut = true;
+      logWarn("codex.timeout", {
+        requestId: options.requestId,
+        pid: child.pid,
+        elapsedMs: Date.now() - startedAt,
+        timeoutMs: options.timeoutMs,
+      });
       child.kill("SIGTERM");
     }, options.timeoutMs);
+
+    const heartbeat = setInterval(() => {
+      logInfo("codex.running", {
+        requestId: options.requestId,
+        pid: child.pid,
+        elapsedMs: Date.now() - startedAt,
+        stdoutLength: stdout.length,
+        stderrLength: stderr.length,
+      });
+    }, 30_000);
+
+    timeout.unref();
+    heartbeat.unref();
 
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
 
     child.stdout.on("data", (chunk: string) => {
       stdout += chunk;
+      logInfo("codex.stdout", {
+        requestId: options.requestId,
+        pid: child.pid,
+        chunkLength: chunk.length,
+        totalLength: stdout.length,
+        preview: preview(chunk),
+      });
     });
 
     child.stderr.on("data", (chunk: string) => {
       stderr += chunk;
+      logWarn("codex.stderr", {
+        requestId: options.requestId,
+        pid: child.pid,
+        chunkLength: chunk.length,
+        totalLength: stderr.length,
+        preview: preview(chunk),
+      });
     });
 
     child.on("error", (error) => {
@@ -59,6 +111,12 @@ export function runCodex(options: CodexRunOptions): Promise<CodexRunResult> {
       }
       settled = true;
       clearTimeout(timeout);
+      clearInterval(heartbeat);
+      logError("codex.spawn.error", error, {
+        requestId: options.requestId,
+        pid: child.pid,
+        elapsedMs: Date.now() - startedAt,
+      });
       reject(error);
     });
 
@@ -68,6 +126,17 @@ export function runCodex(options: CodexRunOptions): Promise<CodexRunResult> {
       }
       settled = true;
       clearTimeout(timeout);
+      clearInterval(heartbeat);
+      logInfo("codex.close", {
+        requestId: options.requestId,
+        pid: child.pid,
+        exitCode,
+        signal,
+        timedOut,
+        elapsedMs: Date.now() - startedAt,
+        stdoutLength: stdout.length,
+        stderrLength: stderr.length,
+      });
       resolve({ exitCode, signal, stdout, stderr, timedOut });
     });
   });

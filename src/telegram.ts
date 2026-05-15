@@ -1,32 +1,52 @@
+import { randomUUID } from "node:crypto";
 import { Bot, Context } from "grammy";
 import { AppConfig } from "./config.js";
 import { CodexRunResult, runCodex } from "./codex.js";
+import { logError, logInfo, logWarn, preview } from "./logger.js";
 import { deleteUploadedFile, saveSupportedMessageFile, UploadedFile } from "./uploads.js";
 
 export function createBot(config: AppConfig): Bot {
   const bot = new Bot(config.botToken);
 
   bot.command("start", async (ctx) => {
+    const requestId = randomUUID();
+    logInfo("telegram.command.start", {
+      requestId,
+      ...telegramContextFields(ctx),
+    });
+
     if (!isAuthorized(ctx, config)) {
-      logUnauthorized(ctx);
+      logUnauthorized(ctx, requestId);
       return;
     }
 
     await ctx.reply("Готов принимать задачи для Codex.");
+    logInfo("telegram.command.start.reply.sent", { requestId });
   });
 
   bot.on("message:text", async (ctx) => {
+    const requestId = randomUUID();
+    const text = ctx.message.text.trim();
+
+    logInfo("telegram.message.text.received", {
+      requestId,
+      ...telegramContextFields(ctx),
+      textLength: text.length,
+      textPreview: preview(text),
+    });
+
     if (!isAuthorized(ctx, config)) {
-      logUnauthorized(ctx);
+      logUnauthorized(ctx, requestId);
       return;
     }
 
-    const text = ctx.message.text.trim();
     if (!text) {
+      logInfo("telegram.message.text.empty", { requestId });
       return;
     }
 
     await ctx.reply("Запускаю Codex...");
+    logInfo("telegram.reply.codex.start.sent", { requestId });
 
     try {
       const result = await runCodex({
@@ -36,31 +56,55 @@ export function createBot(config: AppConfig): Bot {
         basePrompt: config.basePrompt,
         userInput: text,
         timeoutMs: config.codexTimeoutMs,
+        requestId,
       });
 
       await replyWithResult(ctx, result, config.maxTelegramMessageLength);
+      logInfo("telegram.reply.codex.result.sent", {
+        requestId,
+        exitCode: result.exitCode,
+        timedOut: result.timedOut,
+      });
     } catch (error) {
-      console.error("Failed to run Codex", error);
+      logError("telegram.message.text.failed", error, { requestId });
       await ctx.reply(`Не удалось запустить Codex: ${formatError(error)}`);
     }
   });
 
   bot.on(["message:photo", "message:video", "message:document"], async (ctx) => {
+    const requestId = randomUUID();
+
+    logInfo("telegram.message.file.received", {
+      requestId,
+      ...telegramContextFields(ctx),
+      messageKind: messageKind(ctx),
+      captionLength: getCaption(ctx)?.length ?? 0,
+      captionPreview: getCaption(ctx) ? preview(getCaption(ctx) ?? "") : undefined,
+    });
+
     if (!isAuthorized(ctx, config)) {
-      logUnauthorized(ctx);
+      logUnauthorized(ctx, requestId);
       return;
     }
 
     let uploadedFile: UploadedFile | undefined;
 
     try {
-      uploadedFile = await saveSupportedMessageFile(ctx, config.uploadsDir);
+      uploadedFile = await saveSupportedMessageFile(ctx, config.uploadsDir, requestId);
       if (!uploadedFile) {
+        logWarn("telegram.message.file.unsupported", {
+          requestId,
+          messageKind: messageKind(ctx),
+        });
         await ctx.reply("Поддерживаются изображения, видео и файлы txt, pdf, docx.");
         return;
       }
 
       await ctx.reply("Файл загружен. Запускаю Codex...");
+      logInfo("telegram.reply.file.codex.start.sent", {
+        requestId,
+        uploadedPath: uploadedFile.path,
+      });
 
       const result = await runCodex({
         command: config.codexCommand,
@@ -69,30 +113,41 @@ export function createBot(config: AppConfig): Bot {
         basePrompt: config.basePrompt,
         userInput: buildFilePrompt(ctx, uploadedFile),
         timeoutMs: config.codexTimeoutMs,
+        requestId,
       });
 
       await replyWithResult(ctx, result, config.maxTelegramMessageLength);
+      logInfo("telegram.reply.file.codex.result.sent", {
+        requestId,
+        exitCode: result.exitCode,
+        timedOut: result.timedOut,
+      });
     } catch (error) {
-      console.error("Failed to process Telegram file", error);
+      logError("telegram.message.file.failed", error, { requestId });
       await ctx.reply(`Не удалось обработать файл: ${formatError(error)}`);
     } finally {
       try {
-        await deleteUploadedFile(uploadedFile);
+        await deleteUploadedFile(uploadedFile, requestId);
       } catch (error) {
-        console.error("Failed to delete uploaded file", error);
+        logError("telegram.message.file.delete.failed", error, {
+          requestId,
+          uploadedPath: uploadedFile?.path,
+        });
       }
     }
   });
 
   bot.catch((error) => {
-    console.error("Telegram bot error", error);
+    logError("telegram.bot.error", error.error, {
+      updateId: error.ctx.update.update_id,
+    });
   });
 
   return bot;
 }
 
 function buildFilePrompt(ctx: Context, uploadedFile: UploadedFile): string {
-  const caption = ctx.message && "caption" in ctx.message ? ctx.message.caption?.trim() : undefined;
+  const caption = getCaption(ctx);
   const details = [
     `Пользователь загрузил файл: ${uploadedFile.path}`,
     `Оригинальное имя: ${uploadedFile.originalName}`,
@@ -115,12 +170,14 @@ function isAuthorized(ctx: Context, config: AppConfig): boolean {
   return config.allowedUsers.has(id) || (username ? config.allowedUsers.has(username) : false);
 }
 
-function logUnauthorized(ctx: Context): void {
+function logUnauthorized(ctx: Context, requestId: string): void {
   const from = ctx.from;
-  console.warn("Unauthorized Telegram message", {
+  logWarn("telegram.message.unauthorized", {
+    requestId,
     id: from?.id,
     username: from?.username,
     chatId: ctx.chat?.id,
+    updateId: ctx.update.update_id,
   });
 }
 
@@ -156,4 +213,40 @@ function splitMessage(text: string, maxLength: number): string[] {
 
 function formatError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function telegramContextFields(ctx: Context): Record<string, unknown> {
+  return {
+    updateId: ctx.update.update_id,
+    chatId: ctx.chat?.id,
+    chatType: ctx.chat?.type,
+    messageId: ctx.message?.message_id,
+    fromId: ctx.from?.id,
+    username: ctx.from?.username,
+  };
+}
+
+function getCaption(ctx: Context): string | undefined {
+  return ctx.message && "caption" in ctx.message ? ctx.message.caption?.trim() : undefined;
+}
+
+function messageKind(ctx: Context): string {
+  const message = ctx.message;
+  if (!message) {
+    return "unknown";
+  }
+
+  if ("photo" in message && message.photo) {
+    return "photo";
+  }
+
+  if ("video" in message && message.video) {
+    return "video";
+  }
+
+  if ("document" in message && message.document) {
+    return "document";
+  }
+
+  return "unknown";
 }

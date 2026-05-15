@@ -1,6 +1,7 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { Context } from "grammy";
+import { logInfo, logWarn } from "./logger.js";
 
 type TelegramFileSource = {
   fileId: string;
@@ -23,13 +24,33 @@ const TEXT_DOCUMENT_MIME_TYPES = new Set([
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 ]);
 
-export async function saveSupportedMessageFile(ctx: Context, uploadsDir: string): Promise<UploadedFile | undefined> {
+export async function saveSupportedMessageFile(
+  ctx: Context,
+  uploadsDir: string,
+  requestId?: string,
+): Promise<UploadedFile | undefined> {
   const source = extractSupportedFile(ctx);
   if (!source) {
+    logWarn("upload.unsupported", {
+      requestId,
+      uploadsDir,
+    });
     return undefined;
   }
 
+  logInfo("upload.detected", {
+    requestId,
+    kind: source.kind,
+    originalName: source.originalName,
+    mimeType: source.mimeType,
+    uploadsDir,
+  });
+
   await mkdir(uploadsDir, { recursive: true });
+  logInfo("upload.dir.ready", {
+    requestId,
+    uploadsDir,
+  });
 
   const file = await ctx.api.getFile(source.fileId);
   if (!file.file_path) {
@@ -38,13 +59,26 @@ export async function saveSupportedMessageFile(ctx: Context, uploadsDir: string)
 
   const originalName = source.originalName ?? basename(file.file_path);
   const targetPath = join(uploadsDir, buildSafeFileName(originalName, file.file_path));
+  logInfo("upload.telegram.file.ready", {
+    requestId,
+    telegramFilePath: file.file_path,
+    fileSize: file.file_size,
+    targetPath,
+  });
+
   const response = await fetch(`https://api.telegram.org/file/bot${ctx.api.token}/${file.file_path}`);
 
   if (!response.ok) {
     throw new Error(`Telegram file download failed with status ${response.status}`);
   }
 
-  await writeFile(targetPath, Buffer.from(await response.arrayBuffer()));
+  const buffer = Buffer.from(await response.arrayBuffer());
+  await writeFile(targetPath, buffer);
+  logInfo("upload.saved", {
+    requestId,
+    targetPath,
+    bytes: buffer.length,
+  });
 
   return {
     path: targetPath,
@@ -54,12 +88,21 @@ export async function saveSupportedMessageFile(ctx: Context, uploadsDir: string)
   };
 }
 
-export async function deleteUploadedFile(uploadedFile: UploadedFile | undefined): Promise<void> {
+export async function deleteUploadedFile(uploadedFile: UploadedFile | undefined, requestId?: string): Promise<void> {
   if (!uploadedFile) {
+    logInfo("upload.delete.skipped", { requestId });
     return;
   }
 
+  logInfo("upload.delete.start", {
+    requestId,
+    path: uploadedFile.path,
+  });
   await rm(uploadedFile.path, { force: true });
+  logInfo("upload.delete.done", {
+    requestId,
+    path: uploadedFile.path,
+  });
 }
 
 function extractSupportedFile(ctx: Context): TelegramFileSource | undefined {
