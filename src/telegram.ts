@@ -55,7 +55,7 @@ export function createBot(config: AppConfig): Bot {
         args: config.codexArgs,
         cwd: config.codexWorkdir,
         basePrompt: config.basePrompt,
-        userInput: text,
+        userInput: buildUserPrompt(ctx, text),
         timeoutMs: config.codexTimeoutMs,
         requestId,
       });
@@ -147,6 +147,10 @@ export function createBot(config: AppConfig): Bot {
   return bot;
 }
 
+function buildUserPrompt(ctx: Context, text: string): string {
+  return `${buildUserMessageHeader(ctx)}${text}`;
+}
+
 function buildFilePrompt(ctx: Context, uploadedFile: UploadedFile): string {
   const caption = getCaption(ctx);
   const details = [
@@ -156,7 +160,28 @@ function buildFilePrompt(ctx: Context, uploadedFile: UploadedFile): string {
     caption ? `Комментарий пользователя:\n${caption}` : "",
   ].filter(Boolean);
 
-  return details.join("\n");
+  return `${buildUserMessageHeader(ctx)}${details.join("\n")}`;
+}
+
+function buildUserMessageHeader(ctx: Context): string {
+  return `Message from ${formatTelegramSender(ctx)} at ${formatTelegramMessageDate(ctx)}:\n\n`;
+}
+
+function formatTelegramSender(ctx: Context): string {
+  if (ctx.from?.username) {
+    return `@${ctx.from.username}`;
+  }
+
+  return ctx.from?.id ? `Telegram user ${ctx.from.id}` : "unknown Telegram user";
+}
+
+function formatTelegramMessageDate(ctx: Context): string {
+  const unixSeconds = ctx.message?.date;
+  if (!unixSeconds) {
+    return new Date().toISOString();
+  }
+
+  return new Date(unixSeconds * 1000).toISOString();
 }
 
 function isAuthorized(ctx: Context, config: AppConfig): boolean {
